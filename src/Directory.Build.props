@@ -19,12 +19,14 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <DebugType>portable</DebugType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>branding/cntryl-cat-stack-black.png</PackageIcon>
     <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/packages</PackageOutputPath>
     <PackageTags>analyzers roslyn conventions</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/"/>
+    <None Include="$(MSBuildThisFileDirectory)../branding/cntryl-cat-stack-black.png" Pack="true" PackagePath="branding/" Visible="false"/>
     <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
   </ItemGroup>
 </Project>
