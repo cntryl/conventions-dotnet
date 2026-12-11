@@ -20,9 +20,10 @@ sealed class TestMethodDetection
         "Microsoft.VisualStudio.TestTools.UnitTesting.DataTestMethodAttribute",
     ];
 
-    readonly ImmutableArray<INamedTypeSymbol> _attributes;
+    readonly ImmutableHashSet<INamedTypeSymbol> _attributes;
 
-    TestMethodDetection(ImmutableArray<INamedTypeSymbol> attributes) => _attributes = attributes;
+    TestMethodDetection(ImmutableArray<INamedTypeSymbol> attributes) =>
+        _attributes = ImmutableHashSet.CreateRange<INamedTypeSymbol>(SymbolEqualityComparer.Default, attributes);
 
     /// <summary>True when the compilation references no supported test framework.</summary>
     internal bool IsEmpty => _attributes.IsEmpty;
@@ -60,12 +61,9 @@ sealed class TestMethodDetection
     {
         for (var current = attributeClass?.OriginalDefinition; current is not null; current = current.BaseType?.OriginalDefinition)
         {
-            foreach (var known in _attributes)
+            if (_attributes.Contains(current))
             {
-                if (SymbolEqualityComparer.Default.Equals(current, known))
-                {
-                    return true;
-                }
+                return true;
             }
         }
 

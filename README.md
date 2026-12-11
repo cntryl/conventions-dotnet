@@ -2,7 +2,7 @@
 
 Roslyn analyzers and code fixes for consistent C# formatting and test structure.
 The packages run in the compiler and IDE and add no application runtime dependency.
-Build this repository with the .NET 11 SDK or later. The compiler and IDE must
+Build this repository with the .NET 10 SDK or later. The compiler and IDE must
 host Roslyn 5.12 or later.
 
 ## Install
@@ -68,6 +68,6 @@ dotnet test --solution Conventions.slnx -c Release
 See [Contributing](CONTRIBUTING.md) for repository conventions and the
 [changelog](CHANGELOG.md) for rule changes. The
 [benchmark project](benchmark/Conventions.Analyzers.Benchmarks) measures time and
-allocations on representative test methods.
+allocations on representative test methods and dense control-flow blocks.
 
 Cntryl Conventions is licensed under [Apache 2.0](LICENSE).

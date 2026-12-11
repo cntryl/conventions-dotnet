@@ -1,6 +1,8 @@
 bin/
 obj/
 artifacts/
+BenchmarkDotNet.Artifacts/
+benchmark/**/.bdn/
 *.user
 .vs/
 .idea/

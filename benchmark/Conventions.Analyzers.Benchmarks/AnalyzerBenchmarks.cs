@@ -11,7 +11,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Cntryl.Conventions.Analyzers.Benchmarks;
 
 [MemoryDiagnoser]
-[InProcess]
 public class AnalyzerBenchmarks
 {
     static readonly MetadataReference[] RuntimeReferences =
@@ -26,6 +25,11 @@ public class AnalyzerBenchmarks
         new ControlFlowSpacingAnalyzer(),
     ];
 
+    static readonly ImmutableArray<DiagnosticAnalyzer> ControlFlowAnalyzers =
+    [
+        new ControlFlowSpacingAnalyzer(),
+    ];
+
     static readonly ImmutableArray<DiagnosticAnalyzer> TestAnalyzers =
     [
         new TestNamingAnalyzer(),
@@ -33,6 +37,7 @@ public class AnalyzerBenchmarks
     ];
 
     Compilation _compilation = null!;
+    Compilation _denseControlFlowCompilation = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -92,6 +97,24 @@ public class AnalyzerBenchmarks
             [tree, assertionStub],
             RuntimeReferences,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        const int controlFlowCount = 512;
+        var denseSource = new StringBuilder("class DenseSample { void Run() { int value = 0;");
+
+        for (var index = 0; index < controlFlowCount; index++)
+        {
+            denseSource.Append("if (value == ");
+            denseSource.Append(index.ToString(CultureInfo.InvariantCulture));
+            denseSource.AppendLine(") { value++; }");
+            denseSource.AppendLine();
+        }
+
+        denseSource.AppendLine("} }");
+        _denseControlFlowCompilation = CSharpCompilation.Create(
+            "DenseControlFlowBenchmark",
+            [CSharpSyntaxTree.ParseText(denseSource.ToString())],
+            RuntimeReferences,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
     [Benchmark]
@@ -106,9 +129,18 @@ public class AnalyzerBenchmarks
     public Task<ImmutableArray<Diagnostic>> All() =>
         RunAsync(GeneralAnalyzers.AddRange(TestAnalyzers));
 
-    async Task<ImmutableArray<Diagnostic>> RunAsync(ImmutableArray<DiagnosticAnalyzer> analyzers)
+    [Benchmark]
+    public Task<ImmutableArray<Diagnostic>> ControlFlowDense() =>
+        RunAsync(ControlFlowAnalyzers, _denseControlFlowCompilation);
+
+    async Task<ImmutableArray<Diagnostic>> RunAsync(
+        ImmutableArray<DiagnosticAnalyzer> analyzers,
+        Compilation? compilation = null
+    )
     {
-        var result = await _compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
+        var result = await (compilation ?? _compilation)
+            .WithAnalyzers(analyzers)
+            .GetAnalyzerDiagnosticsAsync();
         return result;
     }
 }
