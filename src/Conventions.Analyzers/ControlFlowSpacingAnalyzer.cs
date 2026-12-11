@@ -46,6 +46,11 @@ public sealed class ControlFlowSpacingAnalyzer : DiagnosticAnalyzer
         }
 
         var statements = block.Statements;
+        if (statements.Count < 2)
+        {
+            return;
+        }
+
         var index = IndexOf(statements, statement);
         if (index < 0)
         {

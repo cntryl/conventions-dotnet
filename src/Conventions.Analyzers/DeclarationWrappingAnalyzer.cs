@@ -27,26 +27,45 @@ public sealed class DeclarationWrappingAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSyntaxNodeAction(
-            AnalyzeParameterList,
-            SyntaxKind.ParameterList);
+            AnalyzeDeclaration,
+            SyntaxKind.MethodDeclaration,
+            SyntaxKind.ConstructorDeclaration,
+            SyntaxKind.LocalFunctionStatement,
+            SyntaxKind.DelegateDeclaration);
     }
 
-    static void AnalyzeParameterList(SyntaxNodeAnalysisContext context)
+    static void AnalyzeDeclaration(SyntaxNodeAnalysisContext context)
     {
-        var parameterList = (ParameterListSyntax)context.Node;
+        ParameterListSyntax parameterList;
+        SyntaxToken identifier;
+        switch (context.Node)
+        {
+            case MethodDeclarationSyntax method:
+                parameterList = method.ParameterList;
+                identifier = method.Identifier;
+                break;
+            case ConstructorDeclarationSyntax constructor:
+                parameterList = constructor.ParameterList;
+                identifier = constructor.Identifier;
+                break;
+            case LocalFunctionStatementSyntax localFunction:
+                parameterList = localFunction.ParameterList;
+                identifier = localFunction.Identifier;
+                break;
+            case DelegateDeclarationSyntax delegateDeclaration:
+                parameterList = delegateDeclaration.ParameterList;
+                identifier = delegateDeclaration.Identifier;
+                break;
+            default:
+                return;
+        }
+
         if (parameterList.Parameters.Count < 2)
         {
             return;
         }
 
         if (parameterList.ContainsDiagnostics)
-        {
-            return;
-        }
-
-        var parent = parameterList.Parent;
-        if (parent is not (MethodDeclarationSyntax or ConstructorDeclarationSyntax or LocalFunctionStatementSyntax or
-            DelegateDeclarationSyntax))
         {
             return;
         }
@@ -72,19 +91,10 @@ public sealed class DeclarationWrappingAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var name = parent switch
-        {
-            MethodDeclarationSyntax method => method.Identifier.ValueText,
-            ConstructorDeclarationSyntax constructor => constructor.Identifier.ValueText,
-            LocalFunctionStatementSyntax local => local.Identifier.ValueText,
-            DelegateDeclarationSyntax delegateDeclaration => delegateDeclaration.Identifier.ValueText,
-            _ => "declaration"
-        };
-
         context.ReportDiagnostic(Diagnostic.Create(
             ConventionDiagnostics.DeclarationWrapping,
             parameterList.GetLocation(),
-            name));
+            identifier.ValueText));
     }
 
     static bool ParameterStartsAreDistinct(SourceText text, ParameterListSyntax parameterList)
