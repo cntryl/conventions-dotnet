@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace Cntryl.Conventions.Testing.Analyzers;
 
@@ -8,6 +9,22 @@ namespace Cntryl.Conventions.Testing.Analyzers;
 /// </summary>
 public static class TestNameGrammar
 {
+    static readonly string[] ViolationMessages =
+    [
+        "must start with 'Should'",
+        "must state an outcome after 'Should'",
+        "must state a precondition with 'Given<State>'",
+        "must state a trigger with 'When<Action>'",
+        "must state an outcome between 'Should' and 'Given'",
+        "must state an outcome between 'Should' and 'When'",
+        "must order clauses as Should, then Given, then When",
+        "must state a precondition after 'Given'",
+        "must state an action after 'When'",
+    ];
+    static readonly IReadOnlyList<string>?[] CachedViolations = new IReadOnlyList<string>?[1 << ViolationMessages.Length];
+    static readonly IReadOnlyList<string> MissingNameViolation =
+        Array.AsReadOnly(new[] { "must be named Should<Outcome>" });
+
     /// <summary>The required prefix that states the expected outcome.</summary>
     public const string ShouldPrefix = TestVerbInflection.ShouldPrefix;
 
@@ -51,18 +68,18 @@ public static class TestNameGrammar
     {
         if (string.IsNullOrEmpty(name))
         {
-            return ["must be named Should<Outcome>"];
+            return MissingNameViolation;
         }
 
-        List<string>? problems = null;
+        var problemMask = 0;
         var hasShould = name.StartsWith(ShouldPrefix, StringComparison.Ordinal);
         if (!hasShould)
         {
-            (problems ??= []).Add("must start with 'Should'");
+            problemMask |= 1 << 0;
         }
         else if (name.Length == ShouldPrefix.Length)
         {
-            (problems ??= []).Add("must state an outcome after 'Should'");
+            problemMask |= 1 << 1;
         }
 
         var givenIndex = IndexOfWord(name, GivenKeyword);
@@ -70,39 +87,75 @@ public static class TestNameGrammar
 
         if (requireGiven && givenIndex < 0)
         {
-            (problems ??= []).Add("must state a precondition with 'Given<State>'");
+            problemMask |= 1 << 2;
         }
 
         if (requireWhen && whenIndex < 0)
         {
-            (problems ??= []).Add("must state a trigger with 'When<Action>'");
+            problemMask |= 1 << 3;
         }
 
         if (hasShould && givenIndex == ShouldPrefix.Length)
         {
-            (problems ??= []).Add("must state an outcome between 'Should' and 'Given'");
+            problemMask |= 1 << 4;
         }
         else if (hasShould && whenIndex == ShouldPrefix.Length)
         {
-            (problems ??= []).Add("must state an outcome between 'Should' and 'When'");
+            problemMask |= 1 << 5;
         }
 
         if (givenIndex >= 0 && whenIndex >= 0 && whenIndex < givenIndex)
         {
-            (problems ??= []).Add("must order clauses as Should, then Given, then When");
+            problemMask |= 1 << 6;
         }
 
         if (givenIndex >= 0 && (givenIndex + GivenKeyword.Length == name.Length || givenIndex + GivenKeyword.Length == whenIndex))
         {
-            (problems ??= []).Add("must state a precondition after 'Given'");
+            problemMask |= 1 << 7;
         }
 
         if (whenIndex >= 0 && (whenIndex + WhenKeyword.Length == name.Length || whenIndex + WhenKeyword.Length == givenIndex))
         {
-            (problems ??= []).Add("must state an action after 'When'");
+            problemMask |= 1 << 8;
         }
 
-        return problems is null ? Array.Empty<string>() : problems;
+        return GetViolations(problemMask);
+    }
+
+    static IReadOnlyList<string> GetViolations(int problemMask)
+    {
+        if (problemMask == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var cached = Volatile.Read(ref CachedViolations[problemMask]);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        var count = 0;
+        for (var index = 0; index < ViolationMessages.Length; index++)
+        {
+            if ((problemMask & (1 << index)) != 0)
+            {
+                count++;
+            }
+        }
+
+        var messages = new string[count];
+        var messageIndex = 0;
+        for (var index = 0; index < ViolationMessages.Length; index++)
+        {
+            if ((problemMask & (1 << index)) != 0)
+            {
+                messages[messageIndex++] = ViolationMessages[index];
+            }
+        }
+
+        IReadOnlyList<string> result = Array.AsReadOnly(messages);
+        return Interlocked.CompareExchange(ref CachedViolations[problemMask], result, null) ?? result;
     }
 
     /// <summary>

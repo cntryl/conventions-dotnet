@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.6]
+
+### Changed
+
+- Analyzer hot paths reduce unnecessary syntax callbacks, large-body scanning work and repeated
+  diagnostic-list allocations.
+- Builds and tests target stable .NET 10 while analyzers use Roslyn 5.12.
+
 ## [1.0.5]
 
 ### Fixed
@@ -83,7 +91,10 @@ All notable changes to this project are documented here. The format follows
 - xUnit, NUnit and MSTest attribute detection. Both analyzers stay inert in projects that
   reference no supported test framework.
 
-[Unreleased]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.5...v1.0.6
+[1.0.5]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.4...v1.0.5
+[1.0.4]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/cntryl/conventions-dotnet/compare/v1.0.0...v1.0.1

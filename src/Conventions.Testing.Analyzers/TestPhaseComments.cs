@@ -17,6 +17,21 @@ public static class TestPhaseComments
     static readonly IReadOnlyList<string> AllMissing = Array.AsReadOnly(
         new[] { "is missing '// Arrange', '// Act', '// Assert'" });
 
+    static readonly string[] MissingMessages =
+    [
+        "",
+        "is missing '// Arrange'",
+        "is missing '// Act'",
+        "is missing '// Arrange', '// Act'",
+        "is missing '// Assert'",
+        "is missing '// Arrange', '// Assert'",
+        "is missing '// Act', '// Assert'",
+        "is missing '// Arrange', '// Act', '// Assert'",
+    ];
+    static readonly IReadOnlyList<string>?[] CachedViolations = new IReadOnlyList<string>?[1 << 5];
+    const string ActBeforeArrange = "declares '// Act' before '// Arrange'";
+    const string AssertBeforeAct = "declares '// Assert' before '// Act'";
+
     /// <summary>The comment that opens the arrange phase.</summary>
     public const string Arrange = "// Arrange";
 
@@ -87,6 +102,10 @@ public static class TestPhaseComments
                 ArrayPool<char>.Shared.Return(buffer);
             }
         }
+        else if (TryScanChunkedText(body, text, span, cancellationToken, ref markers, out triviaSpan))
+        {
+            return markers;
+        }
 
         // A large literal contributes only a single token to the syntax walk.
         foreach (var trivia in body.DescendantTrivia(triviaSpan))
@@ -99,6 +118,80 @@ public static class TestPhaseComments
         }
 
         return markers;
+    }
+
+    static bool TryScanChunkedText(
+        BlockSyntax body,
+        SourceText text,
+        TextSpan span,
+        CancellationToken cancellationToken,
+        ref (int ArrangeAt, int ActAt, int AssertAt) markers,
+        out TextSpan fallbackSpan)
+    {
+        const int chunkLength = 4096;
+        const int candidateLength = 4;
+        var buffer = ArrayPool<char>.Shared.Rent(chunkLength + candidateLength - 1);
+        try
+        {
+            var chunkStart = span.Start;
+            while (chunkStart < span.End)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var currentChunkLength = Math.Min(chunkLength, span.End - chunkStart);
+                var copyLength = Math.Min(
+                    currentChunkLength + candidateLength - 1,
+                    span.End - chunkStart);
+                text.CopyTo(chunkStart, buffer, 0, copyLength);
+
+                var offset = 0;
+                var nextChunkStart = chunkStart + currentChunkLength;
+                while (offset < currentChunkLength)
+                {
+                    var searchLength = Math.Min(
+                        copyLength - offset,
+                        currentChunkLength - offset + candidateLength - 1);
+                    var index = buffer.AsSpan(offset, searchLength).IndexOf("// A".AsSpan());
+                    if (index < 0)
+                    {
+                        break;
+                    }
+
+                    offset += index;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var position = chunkStart + offset;
+                    var trivia = body.FindTrivia(position);
+                    if (trivia.SpanStart != position || !trivia.IsKind(SyntaxKind.SingleLineCommentTrivia))
+                    {
+                        fallbackSpan = TextSpan.FromBounds(position, span.End);
+                        return false;
+                    }
+
+                    if (RecordMarker(trivia, text, ref markers))
+                    {
+                        fallbackSpan = default;
+                        return true;
+                    }
+
+                    var triviaEndOffset = trivia.Span.End - chunkStart;
+                    if (triviaEndOffset > currentChunkLength)
+                    {
+                        nextChunkStart = trivia.Span.End;
+                        break;
+                    }
+
+                    offset = triviaEndOffset;
+                }
+
+                chunkStart = nextChunkStart;
+            }
+
+            fallbackSpan = default;
+            return true;
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
     }
 
     static bool RecordMarker(
@@ -138,40 +231,55 @@ public static class TestPhaseComments
             return AllMissing;
         }
 
-        var problems = new List<string>();
-        var missing = new List<string>();
+        var missingMask = (arrangeAt < 0 ? 1 : 0)
+            | (actAt < 0 ? 2 : 0)
+            | (assertAt < 0 ? 4 : 0);
+        var actBeforeArrange = arrangeAt >= 0 && actAt >= 0 && actAt < arrangeAt;
+        var assertBeforeAct = actAt >= 0 && assertAt >= 0 && assertAt < actAt;
+        return GetViolations(missingMask, actBeforeArrange, assertBeforeAct);
+    }
 
-        if (arrangeAt < 0)
+    static IReadOnlyList<string> GetViolations(
+        int missingMask,
+        bool actBeforeArrange,
+        bool assertBeforeAct)
+    {
+        var key = missingMask
+            | (actBeforeArrange ? 1 << 3 : 0)
+            | (assertBeforeAct ? 1 << 4 : 0);
+        if (key == 0)
         {
-            missing.Add("'// Arrange'");
+            return Array.Empty<string>();
         }
 
-        if (actAt < 0)
+        var cached = Volatile.Read(ref CachedViolations[key]);
+        if (cached is not null)
         {
-            missing.Add("'// Act'");
+            return cached;
         }
 
-        if (assertAt < 0)
+        var count = (missingMask == 0 ? 0 : 1)
+            + (actBeforeArrange ? 1 : 0)
+            + (assertBeforeAct ? 1 : 0);
+        var problems = new string[count];
+        var index = 0;
+        if (missingMask != 0)
         {
-            missing.Add("'// Assert'");
+            problems[index++] = MissingMessages[missingMask];
         }
 
-        if (missing.Count > 0)
+        if (actBeforeArrange)
         {
-            problems.Add("is missing " + string.Join(", ", missing));
+            problems[index++] = ActBeforeArrange;
         }
 
-        if (arrangeAt >= 0 && actAt >= 0 && actAt < arrangeAt)
+        if (assertBeforeAct)
         {
-            problems.Add("declares '// Act' before '// Arrange'");
+            problems[index] = AssertBeforeAct;
         }
 
-        if (actAt >= 0 && assertAt >= 0 && assertAt < actAt)
-        {
-            problems.Add("declares '// Assert' before '// Act'");
-        }
-
-        return problems;
+        IReadOnlyList<string> result = Array.AsReadOnly(problems);
+        return Interlocked.CompareExchange(ref CachedViolations[key], result, null) ?? result;
     }
 
     static bool Matches(SourceText text, TextSpan span, string marker)

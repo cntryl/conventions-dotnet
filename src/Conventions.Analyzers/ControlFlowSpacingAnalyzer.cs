@@ -45,7 +45,13 @@ public sealed class ControlFlowSpacingAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var index = block.Statements.IndexOf(statement);
+        var statements = block.Statements;
+        if (statements.Count < 2)
+        {
+            return;
+        }
+
+        var index = IndexOf(statements, statement);
         if (index < 0)
         {
             return;
@@ -53,9 +59,9 @@ public sealed class ControlFlowSpacingAnalyzer : DiagnosticAnalyzer
 
         var text = context.Node.SyntaxTree.GetText(context.CancellationToken);
         var missingBefore = index > 0
-            && !HasBlankLineBefore(text, block.Statements[index - 1].Span, statement.Span);
-        var missingAfter = index + 1 < block.Statements.Count
-            && !HasBlankLineAfter(text, statement.Span, block.Statements[index + 1].Span);
+            && !HasBlankLineBefore(text, statements[index - 1].Span, statement.Span);
+        var missingAfter = index + 1 < statements.Count
+            && !HasBlankLineAfter(text, statement.Span, statements[index + 1].Span);
 
         if (!missingBefore && !missingAfter)
         {
@@ -78,6 +84,35 @@ public sealed class ControlFlowSpacingAnalyzer : DiagnosticAnalyzer
             ConventionDiagnostics.ControlFlowSpacing,
             statement.GetFirstToken().GetLocation(),
             name));
+    }
+
+    static int IndexOf(SyntaxList<StatementSyntax> statements, StatementSyntax target)
+    {
+        var start = target.SpanStart;
+        var low = 0;
+        var high = statements.Count;
+        while (low < high)
+        {
+            var middle = low + ((high - low) >> 1);
+            if (statements[middle].SpanStart < start)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        for (var index = low; index < statements.Count && statements[index].SpanStart == start; index++)
+        {
+            if (ReferenceEquals(statements[index], target))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     static bool HasBlankLineBefore(

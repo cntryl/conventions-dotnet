@@ -20,7 +20,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: "11.0.x"
+          dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: |
             Directory.Packages.props
@@ -38,7 +38,7 @@ jobs:
       - name: Test
         run: dotnet test --solution Conventions.slnx -c Release --no-build --no-restore
 
-      - name: Install minimum supported compiler
+      - name: Install minimum supported compiler (Roslyn 5.12)
         uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: "11.0.100"
@@ -56,9 +56,11 @@ jobs:
                   int second) { }
           }
           CS
+          runtime_reference="$(find "$DOTNET_ROOT/packs/Microsoft.NETCore.App.Ref" -path '*/ref/net10.0/System.Runtime.dll' -print -quit)"
+          test -n "$runtime_reference"
           dotnet "$DOTNET_ROOT/sdk/11.0.100/Roslyn/bincore/csc.dll" \
             -nologo -target:library -out:"$RUNNER_TEMP/Smoke.dll" \
-            -reference:"$DOTNET_ROOT/packs/Microsoft.NETCore.App.Ref/11.0.0/ref/net11.0/System.Runtime.dll" \
+            -reference:"$runtime_reference" \
             -analyzer:src/Conventions.Analyzers/bin/Release/netstandard2.0/Cntryl.Conventions.Analyzers.dll \
             -analyzer:src/Conventions.Testing.Analyzers/bin/Release/netstandard2.0/Cntryl.Conventions.Testing.Analyzers.dll \
             -warnaserror -warnaserror-:CNTRYL0001,CNTRYL0002,CNTRYL1001 "$RUNNER_TEMP/Smoke.cs" | tee "$RUNNER_TEMP/compiler.log"

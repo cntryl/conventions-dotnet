@@ -2,7 +2,7 @@
 
 ## Build, test, and lint
 
-- Use the .NET 11 SDK or later. Dependencies are centrally versioned in `Directory.Packages.props`, and `global.json` selects Microsoft.Testing.Platform for test commands. The analyzer packages require a compiler/IDE with Roslyn 5.12 or later.
+- Use the .NET 10 SDK or later. Dependencies are centrally versioned in `Directory.Packages.props`, and `global.json` selects Microsoft.Testing.Platform for test commands. The analyzer packages require a compiler/IDE with Roslyn 5.12 or later.
 - Restore and validate from the repository root:
 
   ```shell
